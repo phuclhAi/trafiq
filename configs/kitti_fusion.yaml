@@ -1,0 +1,34 @@
+# Camera + LiDAR on a KITTI raw drive. The 2D detector is a model already
+# deployed in CVAT (here YOLO26n as a nuclio function), called over HTTP.
+# Find a function's port with `docker ps` (the nuclio-nuclio-<name> container).
+detector2d: nuclio
+detector2d_args:
+  url: http://localhost:52547
+  conf: 0.25
+  cache_dir: .trafiq_cache/yolo26n
+detector3d: lidar_cluster
+fusion: confirm            # camera detections confirm and name LiDAR clusters
+fusion_args:
+  iou: 0.3
+  unconfirmed_weight: 0.3  # kept, ranked below confirmed objects
+nms: soft
+nms_iou: 0.6
+lift: 2d_to_3d             # camera detections with no LiDAR cluster get frustum-lifted
+attributes: true
+filter_instances: true
+keep_3d_only: false       # KITTI labels the camera view only; boxes outside it are unscorable
+min_score: 0.001
+ground_fallback: true      # camera detections LiDAR barely hit: placed on the road surface
+
+cluster:
+  cluster_method: spherical
+  sensor_origin: [0.0, 0.0, 0.0]
+  range_res: 0.6
+  azimuth_res_deg: 0.5
+  elevation_res_deg: 2.2
+  min_points: 14
+  ground_method: grid
+  ground_min_height: 0.2
+  fit_method: search
+  use_size_prior: true
+  objectness: builtin

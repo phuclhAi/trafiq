@@ -1,0 +1,40 @@
+# Six-camera + LiDAR labeling of a nuScenes import (`trafiq nuscenes`).
+# Every camera of the rig is run through the 2D detector - here YOLO26n
+# deployed in CVAT as a nuclio function - and a LiDAR cluster is confirmed by
+# whichever camera sees it, so objects beside and behind the vehicle are named
+# from image evidence instead of guessed from their size.
+detector2d: nuclio
+detector2d_args:
+  url: http://localhost:52547
+  # low: on a 32-beam scan the camera is what finds far and half-hidden road
+  # users, and a LiDAR cluster still has to confirm each box. Against 0.25,
+  # nuScenes-mini centre mAP 0.168 vs 0.158 and vehicle recall 57% vs 51%; on
+  # KITTI's 64 beams, where recall is already 90%, it only adds noise.
+  conf: 0.10
+  cache_dir: .trafiq_cache/yolo26n   # re-runs cost no model calls
+detector3d: lidar_cluster
+fusion: confirm
+fusion_args:
+  iou: 0.3
+  unconfirmed_weight: 0.3
+nms: soft
+nms_iou: 0.6
+lift: 2d_to_3d
+attributes: true
+filter_instances: true
+min_score: 0.001
+ground_fallback: true      # camera detections LiDAR barely hit: placed on the road surface
+
+cluster:
+  cluster_method: spherical
+  # points are in the ego frame (road at z = 0); LIDAR_TOP sits here
+  sensor_origin: [0.95, 0.0, 1.84]
+  range_res: 0.6
+  azimuth_res_deg: 0.5
+  elevation_res_deg: 2.2
+  min_points: 10           # 32 beams: half the returns of KITTI's 64
+  ground_method: grid
+  ground_min_height: 0.2
+  fit_method: search
+  use_size_prior: true
+  objectness: builtin

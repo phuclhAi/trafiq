@@ -1,0 +1,50 @@
+# Six cameras + LiDAR with a detector ensemble and panoptic segmentation.
+# Both 2D models are the ones deployed in CVAT as nuclio functions:
+#   YOLO26n      - fast boxes
+#   EoMT-DINOv3  - COCO-panoptic masks: every car and person its own instance,
+#                  road / sky / building / vegetation one region per class
+# Their boxes are fused per image (weighted box fusion), each instance keeps
+# EoMT's mask, and the stuff regions are written to <labels>_stuff.npz.
+# EoMT-L on a CPU takes ~20 s per image; `--scenes` keeps a run small.
+detectors2d:
+  - name: nuclio
+    args:
+      url: http://localhost:52547          # YOLO26n
+      conf: 0.25
+      cache_dir: .trafiq_cache/yolo26n
+  - name: nuclio
+    args:
+      url: http://localhost:53962          # EoMT-DINOv3 (panoptic)
+      conf: 0.5
+      timeout: 300
+      cache_dir: .trafiq_cache/eomt
+ensemble_iou: 0.55
+detector3d: lidar_cluster
+fusion: confirm
+fusion_args:
+  iou: 0.3
+  unconfirmed_weight: 0.3
+  # "combine" ranks camera detections LiDAR confirmed above the rest: best for
+  # 3D labels (nuScenes 6-cam mAP 0.129 vs 0.115). "camera" keeps each 2D box's
+  # own score: best for 2D labels (CAM_FRONT AP50 0.338 vs 0.325).
+  confirm_score: combine
+nms: soft
+nms_iou: 0.6
+lift: 2d_to_3d
+attributes: true
+filter_instances: true
+min_score: 0.001
+ground_fallback: true      # camera detections LiDAR barely hit: placed on the road surface
+
+cluster:
+  cluster_method: spherical
+  sensor_origin: [0.95, 0.0, 1.84]
+  range_res: 0.6
+  azimuth_res_deg: 0.5
+  elevation_res_deg: 2.2
+  min_points: 10
+  ground_method: grid
+  ground_min_height: 0.2
+  fit_method: search
+  use_size_prior: true
+  objectness: builtin

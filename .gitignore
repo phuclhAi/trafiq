@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+demo_dataset/
+preview/
+*.npz
+!tests/**/*.npz
+.cvat_token
+.trafiq_cache/
+.claude/settings.local.json

@@ -1,0 +1,23 @@
+# LiDAR-only labeling of a nuScenes import, for comparison with nuscenes_fusion.yaml.
+detector2d: null
+detector3d: lidar_cluster
+nms: soft
+nms_iou: 0.6
+lift: 3d_to_2d
+attributes: true
+filter_instances: true
+min_score: 0.001
+
+cluster:
+  cluster_method: spherical
+  # points are in the ego frame (road at z = 0); LIDAR_TOP sits here
+  sensor_origin: [0.95, 0.0, 1.84]
+  range_res: 0.6
+  azimuth_res_deg: 0.5
+  elevation_res_deg: 2.2
+  min_points: 10           # 32 beams: half the returns of KITTI's 64
+  ground_method: grid
+  ground_min_height: 0.2
+  fit_method: search
+  use_size_prior: true
+  objectness: builtin

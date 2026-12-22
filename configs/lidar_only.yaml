@@ -1,0 +1,21 @@
+# Geometry-only labeling. Runs with numpy and pillow; no weights, no GPU.
+# This is the default when you pass no --detector2d.
+detector3d: lidar_cluster
+detector2d: null
+segmenter: null
+lift: 3d_to_2d          # project the fitted 3D boxes into the image
+attributes: true
+filter_instances: true
+min_score: 0.15
+
+cluster:
+  cluster_method: spherical   # matches LiDAR beam geometry; see README
+  sensor_origin: [0.0, 0.0, 1.8]
+  range_res: 0.6
+  azimuth_res_deg: 0.5
+  elevation_res_deg: 2.2
+  min_points: 14
+  ground_method: grid
+  ground_min_height: 0.2
+  fit_method: search          # L-shape fitting, not PCA
+  use_size_prior: true

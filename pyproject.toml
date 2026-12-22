@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trafiq"
+version = "0.1.0"
+description = "Auto-labeling and high-throughput data engine for 2D/3D traffic scenes (Vietnam-first)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Ly Hong Phuc" }]
+keywords = ["auto-labeling", "segmentation", "lidar", "traffic", "cvat", "data-engineering"]
+
+# Hard deps are deliberately tiny: the whole pipeline runs on numpy + pillow.
+# Every model backend is optional and lazily imported.
+dependencies = [
+    "numpy>=1.24",
+    "pillow>=9.0",
+    "typer>=0.15",
+    "rich>=13.0",
+    "pydantic>=2.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+torch = ["torch>=2.0"]
+onnx = ["onnxruntime>=1.16"]
+cv = ["opencv-python-headless>=4.8"]
+sam = ["torch>=2.0", "segment-anything-hq", "timm"]
+yolo = ["ultralytics>=8.1"]
+owl = ["torch>=2.0", "transformers>=4.38"]
+review = ["fastapi>=0.110", "uvicorn>=0.27"]
+cvat = ["requests>=2.28"]
+speed = ["numba>=0.59", "zstandard>=0.21", "pyarrow>=15"]
+dev = ["pytest>=7.4", "pytest-cov", "ruff>=0.3"]
+all = [
+    "torch>=2.0", "onnxruntime>=1.16", "opencv-python-headless>=4.8",
+    "ultralytics>=8.1", "transformers>=4.38", "fastapi>=0.110",
+    "uvicorn>=0.27", "requests>=2.28", "numba>=0.59", "zstandard>=0.21", "pyarrow>=15",
+]
+
+[project.scripts]
+trafiq = "trafiq.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+trafiq = ["review/static/*", "py.typed", "models/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = [
+    "E501",   # line length is handled by the formatter
+    "B008",   # typer declares defaults via function calls by design
+    "B905",   # zip(strict=) - lengths are validated at the boundaries that matter
+    "E741",   # `l, w, h` is the standard naming for vehicle dimensions here
+]

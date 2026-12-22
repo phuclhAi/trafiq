@@ -1,0 +1,22 @@
+# Strong 2D pass: detector for boxes and classes, SAM for masks, LiDAR for depth.
+# Needs: pip install 'trafiq[yolo,sam]'
+detector2d: yolo
+detector2d_args:
+  weights: yolo11x.pt
+  conf: 0.2
+  imgsz: 1280
+segmenter: sam
+segmenter_args:
+  model_type: vit_h
+  # checkpoint: pass via --sam-checkpoint
+detector3d: null
+nms: soft                # keeps genuinely overlapping motorbikes
+nms_iou: 0.65
+lift: 2d_to_3d           # frustum-lift each 2D instance into a 3D box
+mask_to_box: true        # tighten boxes onto masks
+min_score: 0.2
+
+cluster:
+  ground_method: grid
+  fit_method: search
+  use_size_prior: true

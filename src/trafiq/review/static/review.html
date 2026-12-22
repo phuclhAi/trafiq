@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>trafiq review</title>
+<style>
+  :root {
+    --bg: #14161a; --panel: #1b1e24; --line: #2a2f38;
+    --fg: #e6e8ec; --dim: #9aa3b0; --accent: #4ea1ff;
+    --ok: #3ddc84; --bad: #ff5d5d; --warn: #ffb020;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 13px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+    display: grid; grid-template-columns: 290px 1fr 250px; height: 100vh;
+  }
+  .panel { background: var(--panel); overflow-y: auto; border-right: 1px solid var(--line); }
+  .panel:last-child { border-right: 0; border-left: 1px solid var(--line); }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+       color: var(--dim); margin: 14px 12px 8px; font-weight: 600; }
+  .row { padding: 6px 12px; cursor: pointer; border-left: 3px solid transparent;
+         display: flex; gap: 8px; align-items: baseline; }
+  .row:hover { background: #22262e; }
+  .row.active { background: #263043; border-left-color: var(--accent); }
+  .row .cls { flex: 1; }
+  .row .unc { color: var(--warn); font-variant-numeric: tabular-nums; }
+  .row.accept { border-left-color: var(--ok); }
+  .row.reject { border-left-color: var(--bad); opacity: .5; }
+  #stage { display: flex; align-items: center; justify-content: center;
+           position: relative; overflow: hidden; }
+  #stage img { max-width: 100%; max-height: 100vh; object-fit: contain; display: block; }
+  #hl { position: absolute; border: 2px solid var(--accent);
+        box-shadow: 0 0 0 9999px rgba(0,0,0,.45); pointer-events: none; display: none; }
+  .bar { position: absolute; bottom: 0; left: 0; right: 0; padding: 8px 12px;
+         background: rgba(20,22,26,.92); border-top: 1px solid var(--line);
+         display: flex; gap: 10px; align-items: center; }
+  button { background: #262b33; color: var(--fg); border: 1px solid var(--line);
+           padding: 5px 11px; border-radius: 4px; cursor: pointer; font: inherit; }
+  button:hover { background: #303640; }
+  button.ok { border-color: var(--ok); color: var(--ok); }
+  button.bad { border-color: var(--bad); color: var(--bad); }
+  button.save { border-color: var(--accent); color: var(--accent); margin-left: auto; }
+  select { background: #262b33; color: var(--fg); border: 1px solid var(--line);
+           padding: 5px; border-radius: 4px; font: inherit; }
+  .kv { display: flex; justify-content: space-between; padding: 3px 12px; }
+  .kv span:first-child { color: var(--dim); }
+  .hint { color: var(--dim); padding: 4px 12px 14px; font-size: 11px; }
+  kbd { background: #262b33; border: 1px solid var(--line); border-radius: 3px;
+        padding: 0 4px; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <h2>review queue</h2>
+  <div id="queue"></div>
+</div>
+
+<div id="stage">
+  <img id="frame" alt="frame">
+  <div id="hl"></div>
+  <div class="bar">
+    <button class="ok" onclick="verdict('accept')">accept <kbd>a</kbd></button>
+    <button class="bad" onclick="verdict('reject')">reject <kbd>r</kbd></button>
+    <select id="cls" onchange="verdict('reclass')"></select>
+    <button onclick="step(-1)"><kbd>&larr;</kbd></button>
+    <button onclick="step(1)"><kbd>&rarr;</kbd></button>
+    <button class="save" onclick="save()">save <kbd>s</kbd></button>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>instance</h2>
+  <div id="detail"></div>
+  <h2>progress</h2>
+  <div id="stats"></div>
+  <div class="hint">
+    <kbd>a</kbd> accept &nbsp; <kbd>r</kbd> reject<br>
+    <kbd>&larr;</kbd><kbd>&rarr;</kbd> move &nbsp; <kbd>s</kbd> save
+  </div>
+</div>
+
+<script>
+let queue = [], cursor = 0, meta = null, frameData = null;
+
+async function boot() {
+  meta = await (await fetch('/api/meta')).json();
+  const sel = document.getElementById('cls');
+  sel.innerHTML = '<option value="">reclass…</option>' +
+    meta.classes.map(c => `<option value="${c.name}">${c.name}${c.vi ? ' — ' + c.vi : ''}</option>`).join('');
+  queue = (await (await fetch('/api/queue?limit=400')).json()).items;
+  renderQueue();
+  if (queue.length) select(0);
+  renderStats(meta.stats);
+}
+
+function renderQueue() {
+  document.getElementById('queue').innerHTML = queue.map((q, i) => `
+    <div class="row ${i === cursor ? 'active' : ''} ${q.verdict}" onclick="select(${i})">
+      <span class="cls">${q.cls}</span>
+      <span class="unc">${q.uncertainty.toFixed(2)}</span>
+    </div>`).join('');
+  const active = document.querySelector('.row.active');
+  if (active) active.scrollIntoView({ block: 'nearest' });
+}
+
+async function select(i) {
+  if (i < 0 || i >= queue.length) return;
+  cursor = i;
+  const item = queue[i];
+  const img = document.getElementById('frame');
+  if (img.dataset.frame !== String(item.frame)) {
+    img.dataset.frame = item.frame;
+    img.src = '/img/' + item.frame + '?t=' + Date.now();
+  }
+  frameData = await (await fetch('/api/frame/' + item.frame)).json();
+  renderQueue();
+  renderDetail(item);
+  img.complete ? highlight(item) : img.onload = () => highlight(item);
+}
+
+function highlight(item) {
+  const inst = (frameData.instances || []).find(x => x.row === item.row);
+  const img = document.getElementById('frame');
+  const hl = document.getElementById('hl');
+  if (!inst || !img.naturalWidth) { hl.style.display = 'none'; return; }
+  const r = img.getBoundingClientRect();
+  const stage = document.getElementById('stage').getBoundingClientRect();
+  const sx = r.width / img.naturalWidth, sy = r.height / img.naturalHeight;
+  const [x1, y1, x2, y2] = inst.box;
+  hl.style.display = 'block';
+  hl.style.left = (r.left - stage.left + x1 * sx) + 'px';
+  hl.style.top = (r.top - stage.top + y1 * sy) + 'px';
+  hl.style.width = Math.max(2, (x2 - x1) * sx) + 'px';
+  hl.style.height = Math.max(2, (y2 - y1) * sy) + 'px';
+}
+
+function renderDetail(item) {
+  const inst = (frameData.instances || []).find(x => x.row === item.row) || {};
+  const kv = {
+    row: item.row, frame: item.frame,
+    class: inst.cls || item.cls, vi: inst.cls_vi || '',
+    score: (inst.score ?? 0).toFixed(3),
+    uncertainty: item.uncertainty.toFixed(3),
+    track: inst.track ?? -1,
+    verdict: item.verdict || '—',
+  };
+  document.getElementById('detail').innerHTML = Object.entries(kv)
+    .map(([k, v]) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`).join('');
+}
+
+function renderStats(s) {
+  document.getElementById('stats').innerHTML = Object.entries(s)
+    .map(([k, v]) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`).join('');
+}
+
+async function verdict(kind) {
+  if (!queue.length) return;
+  const item = queue[cursor];
+  const sel = document.getElementById('cls');
+  const body = { row: item.row, verdict: kind };
+  if (kind === 'reclass') {
+    if (!sel.value) return;
+    body.class = sel.value;
+  }
+  const res = await (await fetch('/api/verdict', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  })).json();
+  item.verdict = kind === 'reclass' ? 'accept' : kind;
+  if (kind === 'reclass') { item.cls = sel.value; sel.value = ''; }
+  renderStats(res.stats);
+  document.getElementById('frame').src = '/img/' + item.frame + '?t=' + Date.now();
+  step(1);
+}
+
+function step(d) { select(Math.min(Math.max(cursor + d, 0), queue.length - 1)); }
+
+async function save() {
+  const r = await (await fetch('/api/save', { method: 'POST', body: '{}' })).json();
+  alert('saved to ' + r.path);
+}
+
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT') return;
+  if (e.key === 'a') verdict('accept');
+  else if (e.key === 'r') verdict('reject');
+  else if (e.key === 'ArrowRight') step(1);
+  else if (e.key === 'ArrowLeft') step(-1);
+  else if (e.key === 's') save();
+});
+addEventListener('resize', () => queue.length && highlight(queue[cursor]));
+
+boot();
+</script>
+</body>
+</html>

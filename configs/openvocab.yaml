@@ -1,0 +1,12 @@
+# Open-vocabulary pass, for the vehicle types no closed-set detector knows:
+# xe ba gac, xich lo, street vendor carts.
+# Needs: pip install 'trafiq[owl]'
+detector2d: owl
+detector2d_args:
+  model_id: google/owlv2-base-patch16-ensemble
+  conf: 0.12
+detector3d: lidar_cluster   # geometry recovers what the prompts miss
+nms: soft
+nms_iou: 0.6
+lift: 2d_to_3d
+min_score: 0.1
